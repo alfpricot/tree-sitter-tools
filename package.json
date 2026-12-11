@@ -1,0 +1,26 @@
+{
+  "name": "tree-sitter-tools",
+  "description": "Shared CI and release scripts and GitHub Actions for tree-sitter grammar repositories",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "lint": "oxlint scripts lib test && tsc -p tsconfig.json",
+    "format": "oxfmt \"scripts/*.mjs\" \"lib/*.mjs\" \"test/*.mjs\"",
+    "format:check": "oxfmt --check \"scripts/*.mjs\" \"lib/*.mjs\" \"test/*.mjs\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alfpricot/tree-sitter-tools.git"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "typescript": "7.0.2"
+  }
+}
