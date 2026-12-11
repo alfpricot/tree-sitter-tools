@@ -30,12 +30,12 @@ A grammar calls the actions at the moving `v1` tag, so a change here reaches eve
 
 ## Cutting a release
 
-Releases are tags on `main`: an exact `vX.Y.Z` tag plus the moving major tag. After the release commit is on `main` and Verify passed on it:
+Pull requests target `dev` and are squash-merged. A release promotes `dev` to `main` through a pull request merged with a merge commit, then tags `main`: an exact `vX.Y.Z` tag plus the moving major tag. After the promotion is merged and Verify passed on `main`:
 
 ```sh
 git switch main && git pull --ff-only
-git tag v1.0.0 && git tag -f v1
-git push origin v1.0.0 && git push -f origin v1
+git tag -m v1.0.1 v1.0.1 && git tag -f -m v1 v1
+git push origin v1.0.1 && git push -f origin v1
 ```
 
-Never move or delete an exact `vX.Y.Z` tag once pushed; only the major tag moves.
+The tags are annotated (`-m`), so they work when the local Git config signs tags. Only a repository admin can create, move, or delete a `v*` tag; a ruleset blocks everyone else. Never move or delete an exact `vX.Y.Z` tag once pushed; only the major tag moves.
