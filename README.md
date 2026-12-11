@@ -24,28 +24,32 @@ Call an action from a grammar workflow with the moving major tag:
 
 Every action expects the grammar to be checked out already (they do no checkout of their own) and Node 24 or later on `PATH`; run `actions/setup-node` with Node `26.x` first. A script started on an older Node stops with an error naming the version it found.
 
-`v1` moves to each new `v1.x.y` release. To hold a grammar on one exact release, pin the tag (`@v1.0.0`) or its commit SHA instead.
+`v1` moves to each new `v1.x.y` release. To hold a grammar on one exact release, pin the tag (`@v1.0.0`) or its commit SHA instead. Each job resolves `@v1` when it starts, so a release run whose jobs start on either side of a `v1` move, or a failed job re-run after one, uses two versions of these actions; pin the release workflow's actions to an exact tag when its jobs must agree.
 
 Publishing stays in each grammar's own `release.yml`: npm and PyPI trusted publishing is tied to the workflow file in the grammar's repository, so the publish steps cannot move into an action here. Those workflows call `release-resolve`, `release-check-npm`, `package-check`, and `prebuild-check` around their own publish steps.
 
+### Moving a grammar onto the actions
+
+A release re-run (`gh workflow run release.yml --ref <tag> -f tag=<tag>`) runs the `release.yml` stored in the tag, and a tag cut before the move still has the old workflow, which runs `tools/release-policy.mjs`, `tools/package-check.mjs`, and `tools/prebuild-check.mjs` from the grammar's `main`. Keep those three files on `main` until no tag cut before the move can need a re-run, then delete them.
+
 ## Actions
 
-Every action except `install-checkers` takes a `working-directory` input (default `.`), the grammar root relative to the workspace. Outputs are the strings `'true'` or `'false'`.
+Every action except `install-checkers` takes a `working-directory` input (default `.`), the grammar root relative to the workspace; the grammar root may be a subdirectory of the checked-out repository. Outputs are the strings `'true'` or `'false'` unless the table says otherwise.
 
 | Action | Inputs | Outputs | What it does |
 | --- | --- | --- | --- |
 | `changes` | `prior-verified` (default `'false'`) | `build`, `rust`, `scanner`, `windows`, `python`, `wheels` | Plans the Verify jobs (see below). Needs `fetch-depth: 0` so a pull request can be diffed against its base. |
 | `verify-result` | `needs` (required, `toJSON(needs)`), `is-draft` (default `'false'`) | none | Fails unless every job in `needs` succeeded or was skipped as planned, and fails for a draft pull request. Run it in the final aggregate job with `if: always()`, after a checkout so the `jobs` map in `tree-sitter-tools.json` is read. |
 | `versions` | none | none | Fails unless `package.json`, `tree-sitter.json`, and `pyproject.toml` (when present) carry the `Cargo.toml` `[package]` version. |
-| `install-checkers` | `gitleaks`, `actionlint` (default `'true'`), `gitleaks-version` (default `8.30.1`), `actionlint-version` (default `1.7.12`), `gitleaks-sha256`, `actionlint-sha256` (optional) | `bin-dir` | Installs gitleaks and actionlint on a Linux x64 runner into `~/.local/bin`, cached by version, and adds it to `PATH`. Each download is checked against its release's checksums file, and against the pinned SHA-256 when one is given. |
+| `install-checkers` | `gitleaks`, `actionlint` (default `'true'`), `gitleaks-version` (default `8.30.1`), `actionlint-version` (default `1.7.12`), `gitleaks-sha256`, `actionlint-sha256` (optional) | `bin-dir` (a path) | Installs gitleaks and actionlint on a Linux x64 runner into `~/.local/bin`, cached by version and pin, and adds it to `PATH`. Each download is checked against its release's checksums file, and against the pinned SHA-256 when one is given. |
 | `package-check` | none | none | Runs `cargo package --list` for the grammar crate and each companion crate, then `npm pack --dry-run`, and fails when a required file is missing or an untracked or forbidden path would ship. Needs cargo and npm. |
-| `prebuild-check` | `path` (default `.`) | none | Fails when the npm tarball packed from `path` has no `prebuilds/linux-x64` or `prebuilds/win32-x64` addon. Run it before `npm publish`. |
-| `release-resolve` | `tag` (required) | `commit`, `policy`, `python` | Checks the tag is a stable `vX.Y.Z` tag on `origin/main` whose version files agree. `commit` is the tagged commit, `policy` the commit checked out when it ran, and `python` is `'true'` only when the tag's `pyproject.toml` has a `[tool.cibuildwheel]` table. Needs `fetch-depth: 0`. |
+| `prebuild-check` | none | none | Fails when the npm tarball packed from the grammar root has no `prebuilds/linux-x64` or `prebuilds/win32-x64` addon. Run it before `npm publish`. |
+| `release-resolve` | `tag` (required) | `commit`, `policy`, `python` | Checks the tag is a stable `vX.Y.Z` tag on `origin/main` whose version files agree. `commit` (a SHA) is the tagged commit, `policy` (a SHA) the commit of the grammar checkout it ran in, which does not pin the version of these actions, and `python` is `'true'` only when the tag's `pyproject.toml` has a `[tool.cibuildwheel]` table. Needs `fetch-depth: 0`. |
 | `release-check-npm` | `tag` (required), `release-commit` | `provenance` | Checks `package.json` and `tree-sitter.json` carry the tag's version; for a tag cut before `.gala.toml` listed a `[[versionFile]]`, writes the tag's version into both instead. `provenance` is `'true'` only on the tag's ref at the release commit. |
 
 ### The `changes` plan
 
-- A push or a manual run plans everything except the scanner fuzz and the wheel build, and the Windows addon build only on `main`.
+- A push or a manual run plans everything except the scanner fuzz and the wheel build. The Windows addon build runs on a push to `main` and on every manual run, but not on a push to another branch: the pull request that brought the change there already ran it when its paths called for it.
 - A pull request is planned from the paths it changes: `build` is `'false'` for prose and repository metadata only, `rust` for paths a crate builds from, `scanner` for `src/scanner.c`, `windows` for what the Windows addon build sees differently, `python` for what the Python package builds or tests against, and `wheels` for the Python build itself or any pull request into `main`.
 - A title or body edit plans nothing when the last completed Verify run for the same head SHA succeeded (`prior-verified`).
 - A change of base branch plans everything, and the wheel build when the new base is `main`.
@@ -63,7 +67,7 @@ A job in the map that is not in `needs` is ignored.
 
 ## Configuration
 
-A grammar can add `tree-sitter-tools.json` to its root. Every key is optional; an unknown key or a value of the wrong type stops every script with a message naming the file and the key.
+A grammar can add `tree-sitter-tools.json` to its root. Every key is optional; an unknown key or a value of the wrong type stops `changes`, `verify-result`, and `package-check` (the actions that read the file) with a message naming the file and the key. Paths are written from the grammar root with `/` and no `.` or `..` segments, such as `handlers/`, never `./handlers/`.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |

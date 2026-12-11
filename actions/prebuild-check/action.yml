@@ -4,7 +4,7 @@ description: >-
   prebuilds/win32-x64 addon. Run it in a publish job before `npm publish`,
   after the prebuilds are downloaded and actions/setup-node with Node 26.x.
 inputs:
-  path:
+  working-directory:
     description: The directory to pack (the grammar root), relative to the workspace.
     required: false
     default: '.'
@@ -12,5 +12,5 @@ runs:
   using: composite
   steps:
     - shell: bash
-      working-directory: ${{ inputs.path }}
+      working-directory: ${{ inputs.working-directory }}
       run: node "$GITHUB_ACTION_PATH/../../scripts/prebuild-check.mjs"

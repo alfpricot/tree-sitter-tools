@@ -70,6 +70,8 @@ test('an invalid config file fails with a message naming the problem', () => {
     ['{"buildPaths": [1]}', /must be a non-empty string/],
     ['{"pythonPaths": ["/abs/path"]}', /relative to the grammar root/],
     ['{"pythonPaths": ["../outside"]}', /relative to the grammar root/],
+    ['{"buildPaths": ["./handlers/"]}', /relative to the grammar root/],
+    ['{"pythonPaths": ["test/./fixture.sql"]}', /relative to the grammar root/],
     ['{"pythonPaths": ["windows\\\\path"]}', /relative to the grammar root/],
     ['{"companionCrates": {}}', /"companionCrates" must be an array/],
     ['{"companionCrates": ["x"]}', /must be an object/],

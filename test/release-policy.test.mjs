@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -127,6 +128,25 @@ test('resolve only real tags on main whose version files agree', () => {
     commit('unpromoted', [stale]);
     git('update-ref', 'refs/tags/v0.1.5', 'HEAD');
     assert.throws(() => resolveRelease('v0.1.5', run));
+  });
+});
+
+test('resolve reads the manifests of a grammar in a subdirectory', () => {
+  withTempDir((root) => {
+    const grammar = join(root, 'grammar');
+    const { git, commit } = scratchGit(root);
+    writeFiles(root, { 'Cargo.toml': '[package]\nname = "other"\nversion = "9.9.9"\n' });
+    writeFiles(grammar, { '.gala.toml': GALA });
+    writeRelease(grammar, '0.1.0');
+    writePython(grammar, '0.1.0', true);
+    const tagged = commit('initial');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('update-ref', 'refs/tags/v0.1.0', 'HEAD');
+    /** @type {(command: string, args: string[], options: object) => any} */
+    const run = (command, args, options) =>
+      execFileSync(command, args, { ...options, cwd: grammar, stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.equal(resolveRelease('v0.1.0', run), tagged);
+    assert(publishesPython(tagged, run));
   });
 });
 

@@ -53,7 +53,14 @@ test('Node packaging changes receive Windows binding verification before merge',
 test('renames include the removed source path when classifying prose', () => {
   const files = changedPaths('base', 'head', (command, args) => {
     assert.equal(command, 'git');
-    assert.deepEqual(args, ['diff', '--no-renames', '--name-only', '-z', 'base...head']);
+    assert.deepEqual(args, [
+      'diff',
+      '--no-renames',
+      '--relative',
+      '--name-only',
+      '-z',
+      'base...head',
+    ]);
     return 'docs/grammar.md\0grammar.js\0';
   });
   assert.deepEqual(files, ['docs/grammar.md', 'grammar.js']);
@@ -207,7 +214,7 @@ test('without Python the plan has no Python outputs', () => {
     build: true,
     rust: true,
     scanner: false,
-    windows: false,
+    windows: true,
   });
   assert.deepEqual(plan({ eventName: 'pull_request', event: pullRequest('opened') }, prose), {
     build: false,
@@ -282,10 +289,10 @@ const nothing = {
 
 test('the plan narrows pull requests only', () => {
   assert.deepEqual(plan({ eventName: 'push', event: {}, ...python }, prose), everything);
-  assert.deepEqual(
-    plan({ eventName: 'workflow_dispatch', event: {}, ...python }, prose),
-    everything,
-  );
+  assert.deepEqual(plan({ eventName: 'workflow_dispatch', event: {}, ...python }, prose), {
+    ...everything,
+    windows: true,
+  });
   assert.deepEqual(
     plan(
       {
@@ -559,6 +566,26 @@ function changes(root, env, event) {
     writeFileSync(eventPath, '');
   }
 }
+
+test('the changes command reports paths relative to a grammar in a subdirectory', () => {
+  withTempDir((root) => {
+    const grammarRoot = join(root, 'grammar');
+    const { commit } = scratchGit(root);
+    writeFiles(root, { '.gitignore': '.event.json\n.output\n' });
+    writeRelease(grammarRoot, '0.1.0');
+    const base = commit('initial');
+    writeFiles(grammarRoot, { 'src/scanner.c': '' });
+    const code = commit('scanner');
+    const event = {
+      action: 'synchronize',
+      pull_request: { base: { sha: base, ref: 'dev' }, head: { sha: code } },
+    };
+    assert.equal(
+      changes(grammarRoot, { GITHUB_EVENT_NAME: 'pull_request' }, event),
+      'build=true\nrust=true\nscanner=true\nwindows=true\n',
+    );
+  });
+});
 
 test('the changes command diffs the pull request in the grammar root', () => {
   withTempDir((root) => {
