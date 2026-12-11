@@ -1,0 +1,17 @@
+name: Check the package contents
+description: >-
+  Runs `cargo package --list` for the grammar crate and each companion crate
+  in tree-sitter-tools.json, then `npm pack --dry-run`, and fails when a
+  required file is missing or an untracked or forbidden path would ship. Needs
+  a git checkout, cargo, npm, and Node 26.x from actions/setup-node.
+inputs:
+  working-directory:
+    description: The grammar root, relative to the workspace.
+    required: false
+    default: '.'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: node "$GITHUB_ACTION_PATH/../../scripts/package-check.mjs"
