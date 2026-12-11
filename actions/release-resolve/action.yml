@@ -1,0 +1,33 @@
+name: Resolve a release tag
+description: >-
+  Checks the tag is a stable vX.Y.Z tag on origin/main whose version files
+  agree, and reports the commit to release. Run it after actions/checkout with
+  fetch-depth 0 (tags and origin/main are read) and actions/setup-node with
+  Node 26.x.
+inputs:
+  tag:
+    description: The release tag, such as v1.2.3.
+    required: true
+  working-directory:
+    description: The grammar checkout, relative to the workspace.
+    required: false
+    default: '.'
+outputs:
+  commit:
+    description: The commit the tag points at.
+    value: ${{ steps.resolve.outputs.commit }}
+  policy:
+    description: The commit of the grammar checkout the tag was resolved in. It does not pin the version of these actions.
+    value: ${{ steps.resolve.outputs.policy }}
+  python:
+    description: "'true' when the tag's pyproject.toml has a [tool.cibuildwheel] table, so there is something to publish to PyPI."
+    value: ${{ steps.resolve.outputs.python }}
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TAG: ${{ inputs.tag }}
+      run: node "$GITHUB_ACTION_PATH/../../scripts/release-policy.mjs" resolve

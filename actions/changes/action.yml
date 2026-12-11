@@ -1,0 +1,46 @@
+name: Plan the Verify jobs
+description: >-
+  Decides which Verify jobs a change needs from the event and, for a pull
+  request, the paths it changes. Run it after actions/checkout with
+  fetch-depth 0 (a pull request is diffed against its base) and
+  actions/setup-node with Node 26.x. Reads tree-sitter-tools.json and
+  pyproject.toml from the grammar root.
+inputs:
+  prior-verified:
+    description: >-
+      'true' when the most recent completed Verify run for this head SHA
+      succeeded. Only then may a title or body edit skip the build jobs.
+    required: false
+    default: 'false'
+  working-directory:
+    description: The grammar root, relative to the workspace.
+    required: false
+    default: '.'
+outputs:
+  build:
+    description: "'false' when only prose and repository metadata changed."
+    value: ${{ steps.plan.outputs.build }}
+  rust:
+    description: "'true' when a path a crate builds from changed (or a configured build path)."
+    value: ${{ steps.plan.outputs.rust }}
+  scanner:
+    description: "'true' when src/scanner.c or the Verify workflow changed, so the scanner is fuzzed."
+    value: ${{ steps.plan.outputs.scanner }}
+  windows:
+    description: "'true' when the Node addon must also be built on Windows."
+    value: ${{ steps.plan.outputs.windows }}
+  python:
+    description: "'true' when the Python binding needs testing. Empty for a grammar without pyproject.toml."
+    value: ${{ steps.plan.outputs.python }}
+  wheels:
+    description: "'true' when wheels must be built. Empty without pyproject.toml; always 'false' without [tool.cibuildwheel]."
+    value: ${{ steps.plan.outputs.wheels }}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PRIOR_VERIFIED: ${{ inputs.prior-verified }}
+      run: node "$GITHUB_ACTION_PATH/../../scripts/ci-policy.mjs" changes

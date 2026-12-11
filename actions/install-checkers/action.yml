@@ -1,0 +1,103 @@
+name: Install gitleaks and actionlint
+description: >-
+  Installs gitleaks and actionlint on a Linux x64 runner into ~/.local/bin
+  (cached by version and pin) and adds that directory to PATH. Each download is
+  checked against the checksums file published with the same release, and
+  against a pinned SHA-256 when one is given.
+inputs:
+  gitleaks:
+    description: "'false' to skip gitleaks."
+    required: false
+    default: 'true'
+  gitleaks-version:
+    description: The gitleaks release, without the leading v.
+    required: false
+    default: '8.30.1'
+  gitleaks-sha256:
+    description: Optional SHA-256 of gitleaks_<version>_linux_x64.tar.gz, checked as well as the release checksums file.
+    required: false
+    default: ''
+  actionlint:
+    description: "'false' to skip actionlint."
+    required: false
+    default: 'true'
+  actionlint-version:
+    description: The actionlint release, without the leading v.
+    required: false
+    default: '1.7.12'
+  actionlint-sha256:
+    description: Optional SHA-256 of actionlint_<version>_linux_amd64.tar.gz, checked as well as the release checksums file.
+    required: false
+    default: ''
+outputs:
+  bin-dir:
+    description: The directory both tools are installed in.
+    value: ${{ steps.dir.outputs.bin-dir }}
+runs:
+  using: composite
+  steps:
+    - id: dir
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/.local/bin"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        echo "bin-dir=$HOME/.local/bin" >> "$GITHUB_OUTPUT"
+
+    - name: Cache gitleaks
+      if: inputs.gitleaks == 'true'
+      id: cache-gitleaks
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.local/bin/gitleaks
+        key: gitleaks-${{ inputs.gitleaks-version }}-linux-x64${{ inputs.gitleaks-sha256 && format('-{0}', inputs.gitleaks-sha256) || '' }}
+
+    - name: Install gitleaks
+      if: inputs.gitleaks == 'true' && steps.cache-gitleaks.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.gitleaks-version }}
+        SHA256: ${{ inputs.gitleaks-sha256 }}
+      run: |
+        set -euo pipefail
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        base="https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}"
+        asset="gitleaks_${VERSION}_linux_x64.tar.gz"
+        curl -sSfL -o "$tmp/$asset" "$base/$asset"
+        curl -sSfL -o "$tmp/checksums.txt" "$base/gitleaks_${VERSION}_checksums.txt"
+        ( cd "$tmp" && grep " $asset\$" checksums.txt | sha256sum --check - )
+        if [ -n "$SHA256" ]; then
+          ( cd "$tmp" && echo "$SHA256  $asset" | sha256sum --check - )
+        fi
+        tar -xzf "$tmp/$asset" -C "$tmp" gitleaks
+        install -m 0755 "$tmp/gitleaks" "$HOME/.local/bin/gitleaks"
+
+    - name: Cache actionlint
+      if: inputs.actionlint == 'true'
+      id: cache-actionlint
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.local/bin/actionlint
+        key: actionlint-linux-amd64-${{ inputs.actionlint-version }}${{ inputs.actionlint-sha256 && format('-{0}', inputs.actionlint-sha256) || '' }}
+
+    - name: Install actionlint
+      if: inputs.actionlint == 'true' && steps.cache-actionlint.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.actionlint-version }}
+        SHA256: ${{ inputs.actionlint-sha256 }}
+      run: |
+        set -euo pipefail
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        base="https://github.com/rhysd/actionlint/releases/download/v${VERSION}"
+        asset="actionlint_${VERSION}_linux_amd64.tar.gz"
+        curl -sSfL -o "$tmp/$asset" "$base/$asset"
+        curl -sSfL -o "$tmp/checksums.txt" "$base/actionlint_${VERSION}_checksums.txt"
+        ( cd "$tmp" && grep " $asset\$" checksums.txt | sha256sum --check - )
+        if [ -n "$SHA256" ]; then
+          ( cd "$tmp" && echo "$SHA256  $asset" | sha256sum --check - )
+        fi
+        tar -xzf "$tmp/$asset" -C "$tmp" actionlint
+        install -m 0755 "$tmp/actionlint" "$HOME/.local/bin/actionlint"

@@ -1,0 +1,73 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    # Covers the workflows and every composite action under actions/.
+    directories:
+      - /
+      - /actions/*
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:45"
+      timezone: America/New_York
+    open-pull-requests-limit: 2
+    rebase-strategy: auto
+    commit-message:
+      prefix: ci
+      include: scope
+    labels:
+      - dependabot
+      - ci
+    groups:
+      github-actions:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+      github-actions-major:
+        patterns:
+          - '*'
+        update-types:
+          - major
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/New_York
+    open-pull-requests-limit: 2
+    versioning-strategy: increase-if-necessary
+    rebase-strategy: auto
+    cooldown:
+      default-days: 4
+      semver-major-days: 7
+      semver-minor-days: 4
+      semver-patch-days: 2
+    ignore:
+      # The Node types stay on the major CI runs; newer ones let the type check
+      # accept APIs that runtime lacks. Raise both together.
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
+    commit-message:
+      prefix: chore
+      include: scope
+    labels:
+      - dependabot
+      - javascript
+    groups:
+      npm-minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+      npm-major:
+        patterns:
+          - '*'
+        update-types:
+          - major

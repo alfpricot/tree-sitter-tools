@@ -1,0 +1,33 @@
+name: Check the npm package versions
+description: >-
+  Checks package.json and tree-sitter.json carry the tag's version (for a tag
+  cut before .gala.toml listed [[versionFile]], writes the tag's version into
+  both instead), and reports whether the publish may attest provenance. Run it
+  in a publish job checked out at the release commit, after actions/setup-node
+  with Node 26.x.
+inputs:
+  tag:
+    description: The release tag, such as v1.2.3.
+    required: true
+  release-commit:
+    description: The commit release-resolve reported. Provenance needs it to equal github.sha on the tag ref.
+    required: false
+    default: ''
+  working-directory:
+    description: The grammar root, relative to the workspace.
+    required: false
+    default: '.'
+outputs:
+  provenance:
+    description: "'true' when the run is on the tag's ref at the release commit."
+    value: ${{ steps.check.outputs.provenance }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TAG: ${{ inputs.tag }}
+        RELEASE_COMMIT: ${{ inputs.release-commit }}
+      run: node "$GITHUB_ACTION_PATH/../../scripts/release-policy.mjs" check-npm

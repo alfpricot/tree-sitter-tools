@@ -1,0 +1,16 @@
+name: Check the npm tarball has prebuilt addons
+description: >-
+  Fails when `npm pack --dry-run` would publish no prebuilds/linux-x64 or
+  prebuilds/win32-x64 addon. Run it in a publish job before `npm publish`,
+  after the prebuilds are downloaded and actions/setup-node with Node 26.x.
+inputs:
+  working-directory:
+    description: The directory to pack (the grammar root), relative to the workspace.
+    required: false
+    default: '.'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: node "$GITHUB_ACTION_PATH/../../scripts/prebuild-check.mjs"
